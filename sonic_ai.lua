@@ -1,4 +1,4 @@
--- SONIC AI | Custom Roblox Script Maker (20 Prompts)
+-- SONIC AI | Custom Roblox Script Maker (40 Prompts)
 -- Mobile touch & executor-compatible Luau script
 -- AI Icon: rbxassetid://9048447998
 
@@ -19,6 +19,8 @@ local activeNoclipConn = nil
 local activeFlyConn = nil
 local activeFreecamConn = nil
 local activeSpinConn = nil
+local activeBhopConn = nil
+local activePlatformPart = nil
 
 local function getGuiParent()
 	local ok, res = pcall(function()
@@ -66,10 +68,15 @@ local function stopRuntimeGenerators()
 	if activeFlyConn then activeFlyConn:Disconnect() activeFlyConn = nil end
 	if activeFreecamConn then activeFreecamConn:Disconnect() activeFreecamConn = nil end
 	if activeSpinConn then activeSpinConn:Disconnect() activeSpinConn = nil end
+	if activeBhopConn then activeBhopConn:Disconnect() activeBhopConn = nil end
+	if activePlatformPart and activePlatformPart.Parent then
+		activePlatformPart:Destroy()
+		activePlatformPart = nil
+	end
 	Camera.CameraType = Enum.CameraType.Custom
 end
 
--- 20 Supported Prompt Generators
+-- 40 Supported Prompt Generators
 local function generateScriptFromPrompt(rawPrompt)
 	local prompt = string.lower(string.gsub(tostring(rawPrompt or ""), "^%s*(.-)%s*$", "%1"))
 	if prompt == "" then
@@ -122,7 +129,7 @@ if hum then hum.WalkSpeed = %g end
 	end
 
 	-- 3. Jump Power / Jump Boost (amount)
-	if string.find(prompt, "jump") and not string.find(prompt, "inf") then
+	if string.find(prompt, "jump") and not string.find(prompt, "inf") and not string.find(prompt, "auto") and not string.find(prompt, "bhop") then
 		local jp = math.clamp(extractNumber(prompt, 120), 10, 2000)
 		local code = string.format([[
 -- Sonic AI Generated: Jump Boost (%g)
@@ -469,7 +476,372 @@ end
 		end
 	end
 
-	-- 20. Stop All Generated Loops
+	-- 21. Teleport Forward (studs)
+	if string.find(prompt, "tp forward") or string.find(prompt, "teleport forward") or string.find(prompt, "dash") then
+		local dist = math.clamp(extractNumber(prompt, 25), 1, 500)
+		local code = string.format([[
+-- Sonic AI Generated: Teleport Forward (%g)
+local hrp = game:GetService("Players").LocalPlayer.Character and game:GetService("Players").LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+if hrp then hrp.CFrame = hrp.CFrame + (hrp.CFrame.LookVector * %g) end
+]], dist, dist)
+		return "Teleport Forward (" .. tostring(dist) .. ")", code, function()
+			local _, _, hrp = getCharParts()
+			if hrp then hrp.CFrame = hrp.CFrame + (hrp.CFrame.LookVector * dist) end
+		end
+	end
+
+	-- 22. Teleport to Nearest Player
+	if string.find(prompt, "tp") and (string.find(prompt, "player") or string.find(prompt, "nearest") or string.find(prompt, "closest")) then
+		local code = [[
+-- Sonic AI Generated: Teleport to Nearest Player
+local Players = game:GetService("Players")
+local lp = Players.LocalPlayer
+local myHrp = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+if myHrp then
+	local nearestHrp, bestDist = nil, math.huge
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+			local d = (plr.Character.HumanoidRootPart.Position - myHrp.Position).Magnitude
+			if d < bestDist then bestDist = d nearestHrp = plr.Character.HumanoidRootPart end
+		end
+	end
+	if nearestHrp then myHrp.CFrame = nearestHrp.CFrame * CFrame.new(0, 0, 3) end
+end
+]]
+		return "TP Nearest Player", code, function()
+			local _, _, myHrp = getCharParts()
+			if not myHrp then return end
+			local nearestHrp, bestDist = nil, math.huge
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= localPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+					local d = (plr.Character.HumanoidRootPart.Position - myHrp.Position).Magnitude
+					if d < bestDist then
+						bestDist = d
+						nearestHrp = plr.Character.HumanoidRootPart
+					end
+				end
+			end
+			if nearestHrp then
+				myHrp.CFrame = nearestHrp.CFrame * CFrame.new(0, 0, 3)
+			end
+		end
+	end
+
+	-- 23. Auto Jump / Bunnyhop
+	if string.find(prompt, "auto jump") or string.find(prompt, "bhop") or string.find(prompt, "bunny") then
+		local code = [[
+-- Sonic AI Generated: Auto Jump / Bunnyhop
+local RunService = game:GetService("RunService")
+local lp = game:GetService("Players").LocalPlayer
+RunService.Heartbeat:Connect(function()
+	local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+	if hum and hum.FloorMaterial ~= Enum.Material.Air then hum.Jump = true end
+end)
+]]
+		return "Auto Jump", code, function()
+			stopRuntimeGenerators()
+			activeBhopConn = RunService.Heartbeat:Connect(function()
+				local _, hum = getCharParts()
+				if hum and hum.FloorMaterial ~= Enum.Material.Air then
+					hum.Jump = true
+				end
+			end)
+		end
+	end
+
+	-- 24. Walk on Water / Air Platform
+	if string.find(prompt, "platform") or string.find(prompt, "water walk") or string.find(prompt, "jesus") then
+		local code = [[
+-- Sonic AI Generated: Underfoot Platform
+local RunService = game:GetService("RunService")
+local lp = game:GetService("Players").LocalPlayer
+local part = Instance.new("Part")
+part.Size = Vector3.new(8, 1, 8)
+part.Anchored = true
+part.Transparency = 0.4
+part.Parent = workspace
+RunService.RenderStepped:Connect(function()
+	local hrp = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+	if hrp then part.Position = hrp.Position - Vector3.new(0, 3.6, 0) end
+end)
+]]
+		return "Underfoot Platform", code, function()
+			stopRuntimeGenerators()
+			local part = Instance.new("Part")
+			part.Size = Vector3.new(8, 1, 8)
+			part.Anchored = true
+			part.Transparency = 0.4
+			part.Parent = workspace
+			activePlatformPart = part
+			table.insert(activeConnections, RunService.RenderStepped:Connect(function()
+				local _, _, hrp = getCharParts()
+				if hrp and part.Parent then
+					part.Position = hrp.Position - Vector3.new(0, 3.6, 0)
+				end
+			end))
+		end
+	end
+
+	-- 25. Clear ESP Highlights
+	if string.find(prompt, "clear esp") or string.find(prompt, "remove esp") or string.find(prompt, "no esp") then
+		local code = [[
+-- Sonic AI Generated: Clear ESP
+for _, obj in ipairs(workspace:GetDescendants()) do
+	if obj:IsA("Highlight") then obj:Destroy() end
+end
+]]
+		return "Clear ESP", code, function()
+			for _, h in pairs(activeHighlights) do
+				if h and h.Parent then h:Destroy() end
+			end
+			table.clear(activeHighlights)
+		end
+	end
+
+	-- 26. Red ESP
+	if string.find(prompt, "red esp") then
+		local code = [[
+-- Sonic AI Generated: Red ESP
+local Players = game:GetService("Players")
+local lp = Players.LocalPlayer
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= lp and plr.Character then
+		local h = Instance.new("Highlight")
+		h.Adornee = plr.Character
+		h.FillColor = Color3.fromRGB(255, 40, 40)
+		h.Parent = plr.Character
+	end
+end
+]]
+		return "Red ESP", code, function()
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= localPlayer and plr.Character then
+					local h = Instance.new("Highlight")
+					h.Adornee = plr.Character
+					h.FillColor = Color3.fromRGB(255, 40, 40)
+					h.Parent = plr.Character
+					activeHighlights[plr] = h
+				end
+			end
+		end
+	end
+
+	-- 27. Blue ESP
+	if string.find(prompt, "blue esp") then
+		local code = [[
+-- Sonic AI Generated: Blue ESP
+local Players = game:GetService("Players")
+local lp = Players.LocalPlayer
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= lp and plr.Character then
+		local h = Instance.new("Highlight")
+		h.Adornee = plr.Character
+		h.FillColor = Color3.fromRGB(40, 150, 255)
+		h.Parent = plr.Character
+	end
+end
+]]
+		return "Blue ESP", code, function()
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= localPlayer and plr.Character then
+					local h = Instance.new("Highlight")
+					h.Adornee = plr.Character
+					h.FillColor = Color3.fromRGB(40, 150, 255)
+					h.Parent = plr.Character
+					activeHighlights[plr] = h
+				end
+			end
+		end
+	end
+
+	-- 28. Green ESP
+	if string.find(prompt, "green esp") then
+		local code = [[
+-- Sonic AI Generated: Green ESP
+local Players = game:GetService("Players")
+local lp = Players.LocalPlayer
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= lp and plr.Character then
+		local h = Instance.new("Highlight")
+		h.Adornee = plr.Character
+		h.FillColor = Color3.fromRGB(50, 235, 90)
+		h.Parent = plr.Character
+	end
+end
+]]
+		return "Green ESP", code, function()
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if plr ~= localPlayer and plr.Character then
+					local h = Instance.new("Highlight")
+					h.Adornee = plr.Character
+					h.FillColor = Color3.fromRGB(50, 235, 90)
+					h.Parent = plr.Character
+					activeHighlights[plr] = h
+				end
+			end
+		end
+	end
+
+	-- 29. Remove Fog
+	if string.find(prompt, "no fog") or string.find(prompt, "fog") then
+		local code = [[
+-- Sonic AI Generated: Clear Fog
+game:GetService("Lighting").FogEnd = 100000
+for _, inst in ipairs(game:GetService("Lighting"):GetChildren()) do
+	if inst:IsA("Atmosphere") then inst.Density = 0 end
+end
+]]
+		return "Clear Fog", code, function()
+			Lighting.FogEnd = 100000
+			for _, inst in ipairs(Lighting:GetChildren()) do
+				if inst:IsA("Atmosphere") then inst.Density = 0 end
+			end
+		end
+	end
+
+	-- 30. Sunset / Golden Hour
+	if string.find(prompt, "sunset") or string.find(prompt, "golden") then
+		local code = [[
+-- Sonic AI Generated: Sunset Lighting
+local L = game:GetService("Lighting")
+L.ClockTime = 17.8
+L.Brightness = 2.2
+]]
+		return "Sunset Lighting", code, function()
+			Lighting.ClockTime = 17.8
+			Lighting.Brightness = 2.2
+		end
+	end
+
+	-- 31. Camera Zoom Distance (studs)
+	if string.find(prompt, "zoom") then
+		local zMax = math.clamp(extractNumber(prompt, 250), 10, 2000)
+		local code = string.format([[
+-- Sonic AI Generated: Max Zoom (%g)
+game:GetService("Players").LocalPlayer.CameraMaxZoomDistance = %g
+]], zMax, zMax)
+		return "Max Zoom (" .. tostring(zMax) .. ")", code, function()
+			localPlayer.CameraMaxZoomDistance = zMax
+		end
+	end
+
+	-- 32. First Person Lock
+	if string.find(prompt, "first person") or string.find(prompt, "1st person") then
+		local code = [[
+-- Sonic AI Generated: First Person Lock
+local lp = game:GetService("Players").LocalPlayer
+lp.CameraMode = Enum.CameraMode.LockFirstPerson
+]]
+		return "First Person Lock", code, function()
+			localPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
+		end
+	end
+
+	-- 33. Third Person Unlock
+	if string.find(prompt, "third person") or string.find(prompt, "3rd person") then
+		local code = [[
+-- Sonic AI Generated: Third Person
+local lp = game:GetService("Players").LocalPlayer
+lp.CameraMode = Enum.CameraMode.Classic
+]]
+		return "Third Person", code, function()
+			localPlayer.CameraMode = Enum.CameraMode.Classic
+		end
+	end
+
+	-- 34. Reset Camera to Character
+	if string.find(prompt, "fix cam") or string.find(prompt, "reset cam") then
+		local code = [[
+-- Sonic AI Generated: Reset Camera
+local lp = game:GetService("Players").LocalPlayer
+local cam = workspace.CurrentCamera
+cam.CameraType = Enum.CameraType.Custom
+if lp.Character and lp.Character:FindFirstChildOfClass("Humanoid") then
+	cam.CameraSubject = lp.Character:FindFirstChildOfClass("Humanoid")
+end
+]]
+		return "Reset Camera", code, function()
+			stopRuntimeGenerators()
+			local _, hum = getCharParts()
+			Camera.CameraType = Enum.CameraType.Custom
+			if hum then Camera.CameraSubject = hum end
+		end
+	end
+
+	-- 35. Sit Down
+	if string.find(prompt, "sit") then
+		local code = [[
+-- Sonic AI Generated: Sit
+local hum = game:GetService("Players").LocalPlayer.Character and game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+if hum then hum.Sit = true end
+]]
+		return "Sit", code, function()
+			local _, hum = getCharParts()
+			if hum then hum.Sit = true end
+		end
+	end
+
+	-- 36. Jump Out of Seat / Stand
+	if string.find(prompt, "stand") or string.find(prompt, "unsit") then
+		local code = [[
+-- Sonic AI Generated: Stand Up
+local hum = game:GetService("Players").LocalPlayer.Character and game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+if hum then hum.Sit = false hum.Jump = true end
+]]
+		return "Stand Up", code, function()
+			local _, hum = getCharParts()
+			if hum then hum.Sit = false hum.Jump = true end
+		end
+	end
+
+	-- 37. Fake Client Bubble Chat (text)
+	if string.find(prompt, "bubble") or string.find(prompt, "chat") then
+		local msg = string.match(tostring(rawPrompt or ""), '["\'](.-)["\']') or "Sonic AI!"
+		local code = string.format([[
+-- Sonic AI Generated: Client Bubble (%q)
+local lp = game:GetService("Players").LocalPlayer
+local head = lp.Character and lp.Character:FindFirstChild("Head")
+if head then
+	pcall(function() game:GetService("Chat"):Chat(head, %q, Enum.ChatColor.White) end)
+end
+]], msg, msg)
+		return "Client Bubble", code, function()
+			local char = getCharParts()
+			local head = char and char:FindFirstChild("Head")
+			if head then
+				pcall(function() game:GetService("Chat"):Chat(head, msg, Enum.ChatColor.White) end)
+			end
+		end
+	end
+
+	-- 38. FPS Cap (amount)
+	if string.find(prompt, "fps") then
+		local cap = math.clamp(extractNumber(prompt, 60), 1, 240)
+		local code = string.format([[
+-- Sonic AI Generated: FPS Cap (%g)
+if typeof(setfpscap) == "function" then setfpscap(%g) end
+]], cap, cap)
+		return "FPS Cap (" .. tostring(cap) .. ")", code, function()
+			pcall(function()
+				if typeof(setfpscap) == "function" then setfpscap(cap) end
+			end)
+		end
+	end
+
+	-- 39. Respawn Character
+	if string.find(prompt, "respawn") or string.find(prompt, "rejoin char") then
+		local code = [[
+-- Sonic AI Generated: Respawn
+local hum = game:GetService("Players").LocalPlayer.Character and game:GetService("Players").LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+if hum then hum.Health = 0 end
+]]
+		return "Respawn", code, function()
+			local _, hum = getCharParts()
+			if hum then hum.Health = 0 end
+		end
+	end
+
+	-- 20 & 40. Stop All Generated Loops
 	local code = [[
 -- Sonic AI Generated: Stop Loops & Restore Camera
 workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
@@ -551,7 +923,6 @@ local function applySonicAiIcon(parent, fallbackText, textSize)
 	end)
 end
 
--- Floating Toggle Ball
 local toggleBall = Instance.new("TextButton")
 toggleBall.Name = "SonicAiToggleBall"
 toggleBall.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -570,7 +941,6 @@ ballStroke.Parent = toggleBall
 applySonicAiIcon(toggleBall, "AI", 18)
 makeDraggable(toggleBall)
 
--- Main Sonic AI Window
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "SonicAiWindow"
 mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -587,7 +957,6 @@ mainStroke.Color = Color3.fromRGB(0, 195, 255)
 mainStroke.Thickness = 2.5
 mainStroke.Parent = mainFrame
 
--- Header
 local header = Instance.new("Frame")
 header.Name = "Header"
 header.BackgroundColor3 = Color3.fromRGB(0, 56, 168)
@@ -621,7 +990,7 @@ promptCountBadge.BackgroundColor3 = Color3.fromRGB(255, 220, 0)
 promptCountBadge.Position = UDim2.new(1, -74, 0.5, -11)
 promptCountBadge.Size = UDim2.fromOffset(62, 22)
 promptCountBadge.Font = Enum.Font.GothamBold
-promptCountBadge.Text = "20 PROMPTS"
+promptCountBadge.Text = "40 PROMPTS"
 promptCountBadge.TextColor3 = Color3.fromRGB(8, 22, 58)
 promptCountBadge.TextSize = 9
 promptCountBadge.Parent = header
@@ -657,7 +1026,7 @@ promptBox.BackgroundColor3 = Color3.fromRGB(5, 14, 38)
 promptBox.Position = UDim2.fromOffset(10, 52)
 promptBox.Size = UDim2.new(1, -20, 0, 44)
 promptBox.Font = Enum.Font.Gotham
-promptBox.PlaceholderText = 'Ask Sonic AI (e.g. "Give me a cframe speed boost 35")...'
+promptBox.PlaceholderText = 'Ask Sonic AI (e.g. "tp forward 35" or "sunset")...'
 promptBox.PlaceholderColor3 = Color3.fromRGB(130, 160, 215)
 promptBox.Text = "Give me a cframe speed boost 25"
 promptBox.TextColor3 = Color3.fromRGB(255, 255, 255)
