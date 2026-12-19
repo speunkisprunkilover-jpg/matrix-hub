@@ -9,6 +9,8 @@ local ChatService = game:GetService("Chat")
 local TextChatService = game:GetService("TextChatService")
 
 local localPlayer = Players.LocalPlayer
+local HUB_ICON_ASSET = "rbxassetid://9048447998"
+local HUB_ICON_THUMB = "rbxthumb://type=Asset&id=9048447998&w=150&h=150"
 
 local connections = {}
 local espHighlights = {}
@@ -32,7 +34,7 @@ if guiParent:FindFirstChild("UniversalHubGui") then
 end
 
 local state = {
-	menuOpen = false,
+	menuOpen = true,
 
 	-- Movement Tab
 	cframeEnabled = false,
@@ -182,6 +184,38 @@ screenGui.ResetOnSpawn = false
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = guiParent
 
+local function attachIcon(parent, fallbackText, textSize)
+	local img = Instance.new("ImageLabel")
+	img.BackgroundTransparency = 1
+	img.Size = UDim2.fromScale(1, 1)
+	img.Image = HUB_ICON_ASSET
+	img.ScaleType = Enum.ScaleType.Crop
+	img.Parent = parent
+	Instance.new("UICorner", img).CornerRadius = UDim.new(1, 0)
+
+	local fb = Instance.new("TextLabel")
+	fb.BackgroundTransparency = 1
+	fb.Size = UDim2.fromScale(1, 1)
+	fb.Font = Enum.Font.GothamBlack
+	fb.Text = fallbackText or "U"
+	fb.TextColor3 = Color3.fromRGB(255, 230, 75)
+	fb.TextSize = textSize or 20
+	fb.Visible = false
+	fb.Parent = parent
+
+	task.delay(1.2, function()
+		if img and img.Parent and not img.IsLoaded then
+			img.Image = HUB_ICON_THUMB
+			task.delay(1.2, function()
+				if img and img.Parent and not img.IsLoaded then
+					img.Visible = false
+					fb.Visible = true
+				end
+			end)
+		end
+	end)
+end
+
 local function makeDraggable(target, handle, onTap)
 	handle = handle or target
 	target.Active = true
@@ -232,55 +266,6 @@ local function makeDraggable(target, handle, onTap)
 	end))
 end
 
--- Loading Screen
-local loadingFrame = Instance.new("Frame")
-loadingFrame.Name = "LoadingScreen"
-loadingFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-loadingFrame.Position = UDim2.fromScale(0.5, 0.5)
-loadingFrame.Size = UDim2.fromOffset(290, 130)
-loadingFrame.BackgroundColor3 = Color3.fromRGB(12, 16, 36)
-loadingFrame.Active = true
-loadingFrame.Parent = screenGui
-Instance.new("UICorner", loadingFrame).CornerRadius = UDim.new(0, 14)
-
-local loadStroke = Instance.new("UIStroke")
-loadStroke.Color = Color3.fromRGB(0, 225, 255)
-loadStroke.Thickness = 2
-loadStroke.Parent = loadingFrame
-
-local loadTitle = Instance.new("TextLabel")
-loadTitle.BackgroundTransparency = 1
-loadTitle.Position = UDim2.fromOffset(16, 18)
-loadTitle.Size = UDim2.new(1, -32, 0, 28)
-loadTitle.Font = Enum.Font.GothamBlack
-loadTitle.Text = "UNIVERSAL HUB"
-loadTitle.TextColor3 = Color3.fromRGB(255, 230, 75)
-loadTitle.TextSize = 18
-loadTitle.Parent = loadingFrame
-
-local loadSub = Instance.new("TextLabel")
-loadSub.BackgroundTransparency = 1
-loadSub.Position = UDim2.fromOffset(16, 46)
-loadSub.Size = UDim2.new(1, -32, 0, 20)
-loadSub.Font = Enum.Font.GothamMedium
-loadSub.Text = "Loading modules..."
-loadSub.TextColor3 = Color3.fromRGB(195, 215, 245)
-loadSub.TextSize = 12
-loadSub.Parent = loadingFrame
-
-local barBg = Instance.new("Frame")
-barBg.Position = UDim2.fromOffset(20, 82)
-barBg.Size = UDim2.new(1, -40, 0, 18)
-barBg.BackgroundColor3 = Color3.fromRGB(22, 32, 66)
-barBg.Parent = loadingFrame
-Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
-
-local barFill = Instance.new("Frame")
-barFill.Size = UDim2.new(0, 0, 1, 0)
-barFill.BackgroundColor3 = Color3.fromRGB(0, 225, 255)
-barFill.Parent = barBg
-Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
-
 -- Main Hub Window
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "UniversalHubWindow"
@@ -290,7 +275,6 @@ mainFrame.BorderSizePixel = 0
 mainFrame.Position = UDim2.fromScale(0.5, 0.5)
 mainFrame.Size = UDim2.fromOffset(348, 425)
 mainFrame.ClipsDescendants = true
-mainFrame.Visible = false
 mainFrame.Active = true
 mainFrame.Parent = screenGui
 Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 14)
@@ -332,28 +316,6 @@ closeBtn.TextSize = 11
 closeBtn.AutoButtonColor = false
 closeBtn.Parent = header
 Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 7)
-
--- Small text-only OPEN button (no icon)
-local openBtn = Instance.new("TextButton")
-openBtn.Name = "UniversalOpenBtn"
-openBtn.AnchorPoint = Vector2.new(0, 0.5)
-openBtn.Position = UDim2.new(0.04, 0, 0.5, 0)
-openBtn.Size = UDim2.fromOffset(82, 34)
-openBtn.BackgroundColor3 = Color3.fromRGB(18, 28, 58)
-openBtn.Font = Enum.Font.GothamBlack
-openBtn.Text = "OPEN"
-openBtn.TextColor3 = Color3.fromRGB(255, 230, 75)
-openBtn.TextSize = 13
-openBtn.AutoButtonColor = false
-openBtn.Visible = false
-openBtn.Active = true
-openBtn.Parent = screenGui
-Instance.new("UICorner", openBtn).CornerRadius = UDim.new(0, 8)
-
-local openStroke = Instance.new("UIStroke")
-openStroke.Color = Color3.fromRGB(0, 225, 255)
-openStroke.Thickness = 2
-openStroke.Parent = openBtn
 
 local tabBar = Instance.new("Frame")
 tabBar.Name = "TabBar"
@@ -784,10 +746,28 @@ end)
 
 selectTab("Movement")
 
+-- Draggable Floating Ball (Opens & Closes GUI)
+local floatingBall = Instance.new("TextButton")
+floatingBall.Name = "UniversalFloatingBall"
+floatingBall.AnchorPoint = Vector2.new(0.5, 0.5)
+floatingBall.BackgroundColor3 = Color3.fromRGB(18, 28, 58)
+floatingBall.Position = UDim2.new(0.08, 0, 0.5, 0)
+floatingBall.Size = UDim2.fromOffset(60, 60)
+floatingBall.Text = ""
+floatingBall.AutoButtonColor = false
+floatingBall.Active = true
+floatingBall.Parent = screenGui
+Instance.new("UICorner", floatingBall).CornerRadius = UDim.new(1, 0)
+
+local ballStroke = Instance.new("UIStroke")
+ballStroke.Color = Color3.fromRGB(255, 230, 75)
+ballStroke.Thickness = 2.5
+ballStroke.Parent = floatingBall
+attachIcon(floatingBall, "U", 22)
+
 local function setGuiVisible(open)
 	state.menuOpen = open
 	if open then
-		openBtn.Visible = false
 		mainFrame.Visible = true
 		mainFrame.Size = UDim2.fromOffset(10, 10)
 		TweenService:Create(mainFrame, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
@@ -801,32 +781,18 @@ local function setGuiVisible(open)
 		t.Completed:Connect(function()
 			if not state.menuOpen then
 				mainFrame.Visible = false
-				openBtn.Visible = true
 			end
 		end)
 	end
 end
 
 makeDraggable(mainFrame, header)
-makeDraggable(openBtn, openBtn, function()
-	setGuiVisible(true)
+makeDraggable(floatingBall, floatingBall, function()
+	setGuiVisible(not state.menuOpen)
 end)
 
 closeBtn.MouseButton1Click:Connect(function()
 	setGuiVisible(false)
-end)
-
--- Run Loading Screen then Open Hub
-task.spawn(function()
-	local tween = TweenService:Create(barFill, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = UDim2.fromScale(1, 1)
-	})
-	tween:Play()
-	tween.Completed:Wait()
-	loadSub.Text = "Ready!"
-	task.wait(0.2)
-	loadingFrame:Destroy()
-	setGuiVisible(true)
 end)
 
 -- Runtime Loop: CFrame, Anti Snap Back & ESP
