@@ -9,8 +9,6 @@ local ChatService = game:GetService("Chat")
 local TextChatService = game:GetService("TextChatService")
 
 local localPlayer = Players.LocalPlayer
-local HUB_ICON_ASSET = "rbxassetid://9048447998"
-local HUB_ICON_THUMB = "rbxthumb://type=Asset&id=9048447998&w=150&h=150"
 
 local connections = {}
 local espHighlights = {}
@@ -34,7 +32,7 @@ if guiParent:FindFirstChild("UniversalHubGui") then
 end
 
 local state = {
-	menuOpen = true,
+	menuOpen = false,
 
 	-- Movement Tab
 	cframeEnabled = false,
@@ -47,7 +45,6 @@ local state = {
 	fakeChatText = "Universal Hub!"
 }
 
-local lastSafePos = nil
 local lastIntendedPos = nil
 local snapCooldown = 0
 
@@ -71,7 +68,7 @@ local function resolveEspColor()
 	elseif state.espColor == "Red" then
 		return Color3.fromRGB(255, 55, 75)
 	end
-	return Color3.fromHSV((tick() * 0.28) % 1, 1, 1) -- Rainbow
+	return Color3.fromHSV((tick() * 0.28) % 1, 1, 1)
 end
 
 local function clearEsp()
@@ -179,55 +176,30 @@ local function sendFakeChat(text)
 	end
 end
 
--- ScreenGui & Custom Styling
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "UniversalHubGui"
 screenGui.ResetOnSpawn = false
 screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = guiParent
 
-local function attachIcon(parent, fallbackText, textSize)
-	local img = Instance.new("ImageLabel")
-	img.BackgroundTransparency = 1
-	img.Size = UDim2.fromScale(1, 1)
-	img.Image = HUB_ICON_ASSET
-	img.ScaleType = Enum.ScaleType.Crop
-	img.Parent = parent
-	Instance.new("UICorner", img).CornerRadius = UDim.new(1, 0)
-
-	local fb = Instance.new("TextLabel")
-	fb.BackgroundTransparency = 1
-	fb.Size = UDim2.fromScale(1, 1)
-	fb.Font = Enum.Font.GothamBlack
-	fb.Text = fallbackText or "U"
-	fb.TextColor3 = Color3.fromRGB(255, 225, 55)
-	fb.TextSize = textSize or 18
-	fb.Visible = false
-	fb.Parent = parent
-
-	task.delay(1.2, function()
-		if img and img.Parent and not img.IsLoaded then
-			img.Image = HUB_ICON_THUMB
-			task.delay(1.2, function()
-				if img and img.Parent and not img.IsLoaded then
-					img.Visible = false
-					fb.Visible = true
-				end
-			end)
-		end
-	end)
-end
-
 local function makeDraggable(target, handle, onTap)
 	handle = handle or target
-	local dragging = false
+	target.Active = true
+	handle.Active = true
+
+	local activeInput = nil
 	local dragged = false
 	local dragStart = Vector2.zero
 	local startPos = target.Position
 
+	local function isPointer(input)
+		return input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+	end
+
 	table.insert(connections, handle.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
+		if activeInput == nil and isPointer(input) then
+			activeInput = input
 			dragged = false
 			dragStart = Vector2.new(input.Position.X, input.Position.Y)
 			startPos = target.Position
@@ -235,7 +207,7 @@ local function makeDraggable(target, handle, onTap)
 	end))
 
 	table.insert(connections, UserInputService.InputChanged:Connect(function(input)
-		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		if activeInput and input == activeInput then
 			local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStart
 			if delta.Magnitude > 6 then
 				dragged = true
@@ -250,15 +222,66 @@ local function makeDraggable(target, handle, onTap)
 	end))
 
 	table.insert(connections, UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			if dragging and not dragged and typeof(onTap) == "function" then
+		if activeInput and input == activeInput then
+			local wasTap = not dragged
+			activeInput = nil
+			if wasTap and typeof(onTap) == "function" then
 				onTap()
 			end
-			dragging = false
 		end
 	end))
 end
 
+-- Loading Screen
+local loadingFrame = Instance.new("Frame")
+loadingFrame.Name = "LoadingScreen"
+loadingFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+loadingFrame.Position = UDim2.fromScale(0.5, 0.5)
+loadingFrame.Size = UDim2.fromOffset(290, 130)
+loadingFrame.BackgroundColor3 = Color3.fromRGB(12, 16, 36)
+loadingFrame.Active = true
+loadingFrame.Parent = screenGui
+Instance.new("UICorner", loadingFrame).CornerRadius = UDim.new(0, 14)
+
+local loadStroke = Instance.new("UIStroke")
+loadStroke.Color = Color3.fromRGB(0, 225, 255)
+loadStroke.Thickness = 2
+loadStroke.Parent = loadingFrame
+
+local loadTitle = Instance.new("TextLabel")
+loadTitle.BackgroundTransparency = 1
+loadTitle.Position = UDim2.fromOffset(16, 18)
+loadTitle.Size = UDim2.new(1, -32, 0, 28)
+loadTitle.Font = Enum.Font.GothamBlack
+loadTitle.Text = "UNIVERSAL HUB"
+loadTitle.TextColor3 = Color3.fromRGB(255, 230, 75)
+loadTitle.TextSize = 18
+loadTitle.Parent = loadingFrame
+
+local loadSub = Instance.new("TextLabel")
+loadSub.BackgroundTransparency = 1
+loadSub.Position = UDim2.fromOffset(16, 46)
+loadSub.Size = UDim2.new(1, -32, 0, 20)
+loadSub.Font = Enum.Font.GothamMedium
+loadSub.Text = "Loading modules..."
+loadSub.TextColor3 = Color3.fromRGB(195, 215, 245)
+loadSub.TextSize = 12
+loadSub.Parent = loadingFrame
+
+local barBg = Instance.new("Frame")
+barBg.Position = UDim2.fromOffset(20, 82)
+barBg.Size = UDim2.new(1, -40, 0, 18)
+barBg.BackgroundColor3 = Color3.fromRGB(22, 32, 66)
+barBg.Parent = loadingFrame
+Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
+
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.new(0, 0, 1, 0)
+barFill.BackgroundColor3 = Color3.fromRGB(0, 225, 255)
+barFill.Parent = barBg
+Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+
+-- Main Hub Window
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "UniversalHubWindow"
 mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -267,6 +290,8 @@ mainFrame.BorderSizePixel = 0
 mainFrame.Position = UDim2.fromScale(0.5, 0.5)
 mainFrame.Size = UDim2.fromOffset(348, 425)
 mainFrame.ClipsDescendants = true
+mainFrame.Visible = false
+mainFrame.Active = true
 mainFrame.Parent = screenGui
 Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 14)
 
@@ -275,43 +300,19 @@ mainStroke.Color = Color3.fromRGB(0, 225, 255)
 mainStroke.Thickness = 2.5
 mainStroke.Parent = mainFrame
 
-local mainGrad = Instance.new("UIGradient")
-mainGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 36, 76)),
-	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(12, 16, 36)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(45, 18, 72))
-})
-mainGrad.Rotation = 135
-mainGrad.Parent = mainFrame
-
 local header = Instance.new("Frame")
 header.Name = "Header"
-header.BackgroundColor3 = Color3.fromRGB(20, 32, 68)
+header.BackgroundColor3 = Color3.fromRGB(22, 36, 78)
 header.BorderSizePixel = 0
 header.Size = UDim2.new(1, 0, 0, 44)
+header.Active = true
 header.Parent = mainFrame
 Instance.new("UICorner", header).CornerRadius = UDim.new(0, 14)
 
-local headerGrad = Instance.new("UIGradient")
-headerGrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 195, 255)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(145, 55, 245))
-})
-headerGrad.Parent = header
-
-local headerIcon = Instance.new("Frame")
-headerIcon.AnchorPoint = Vector2.new(0, 0.5)
-headerIcon.Position = UDim2.new(0, 10, 0.5, 0)
-headerIcon.Size = UDim2.fromOffset(28, 28)
-headerIcon.BackgroundColor3 = Color3.fromRGB(12, 16, 36)
-headerIcon.Parent = header
-Instance.new("UICorner", headerIcon).CornerRadius = UDim.new(1, 0)
-attachIcon(headerIcon, "U", 13)
-
 local headerTitle = Instance.new("TextLabel")
 headerTitle.BackgroundTransparency = 1
-headerTitle.Position = UDim2.fromOffset(44, 0)
-headerTitle.Size = UDim2.new(1, -124, 1, 0)
+headerTitle.Position = UDim2.fromOffset(14, 0)
+headerTitle.Size = UDim2.new(1, -94, 1, 0)
 headerTitle.Font = Enum.Font.GothamBlack
 headerTitle.Text = "UNIVERSAL HUB"
 headerTitle.TextColor3 = Color3.fromRGB(255, 230, 75)
@@ -322,7 +323,7 @@ headerTitle.Parent = header
 local closeBtn = Instance.new("TextButton")
 closeBtn.AnchorPoint = Vector2.new(1, 0.5)
 closeBtn.Position = UDim2.new(1, -10, 0.5, 0)
-closeBtn.Size = UDim2.fromOffset(62, 26)
+closeBtn.Size = UDim2.fromOffset(64, 26)
 closeBtn.BackgroundColor3 = Color3.fromRGB(12, 16, 36)
 closeBtn.Font = Enum.Font.GothamBlack
 closeBtn.Text = "CLOSE"
@@ -331,6 +332,28 @@ closeBtn.TextSize = 11
 closeBtn.AutoButtonColor = false
 closeBtn.Parent = header
 Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 7)
+
+-- Small text-only OPEN button (no icon)
+local openBtn = Instance.new("TextButton")
+openBtn.Name = "UniversalOpenBtn"
+openBtn.AnchorPoint = Vector2.new(0, 0.5)
+openBtn.Position = UDim2.new(0.04, 0, 0.5, 0)
+openBtn.Size = UDim2.fromOffset(82, 34)
+openBtn.BackgroundColor3 = Color3.fromRGB(18, 28, 58)
+openBtn.Font = Enum.Font.GothamBlack
+openBtn.Text = "OPEN"
+openBtn.TextColor3 = Color3.fromRGB(255, 230, 75)
+openBtn.TextSize = 13
+openBtn.AutoButtonColor = false
+openBtn.Visible = false
+openBtn.Active = true
+openBtn.Parent = screenGui
+Instance.new("UICorner", openBtn).CornerRadius = UDim.new(0, 8)
+
+local openStroke = Instance.new("UIStroke")
+openStroke.Color = Color3.fromRGB(0, 225, 255)
+openStroke.Thickness = 2
+openStroke.Parent = openBtn
 
 local tabBar = Instance.new("Frame")
 tabBar.Name = "TabBar"
@@ -545,6 +568,8 @@ local function addSlider(parent, text, minVal, maxVal, initialVal, order, onChan
 	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 
 	local sliding = false
+	local activeSlideInput = nil
+
 	local function updateFromInput(input)
 		local alpha = math.clamp((input.Position.X - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
 		local v = math.floor(minVal + ((maxVal - minVal) * alpha) + 0.5)
@@ -555,21 +580,23 @@ local function addSlider(parent, text, minVal, maxVal, initialVal, order, onChan
 	end
 
 	table.insert(connections, track.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if activeSlideInput == nil and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
 			sliding = true
+			activeSlideInput = input
 			updateFromInput(input)
 		end
 	end))
 
 	table.insert(connections, UserInputService.InputChanged:Connect(function(input)
-		if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		if sliding and activeSlideInput and input == activeSlideInput then
 			updateFromInput(input)
 		end
 	end))
 
 	table.insert(connections, UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if activeSlideInput and input == activeSlideInput then
 			sliding = false
+			activeSlideInput = nil
 		end
 	end))
 end
@@ -705,14 +732,13 @@ end
 createTab("Movement", 1)
 createTab("Visual", 2)
 
--- Movement Tab (Categories: CFrame & Anti Snap Back)
+-- Movement Tab
 local movementPage = pages["Movement"]
 addCategoryHeader(movementPage, "CFrame Movement", 1)
 addToggle(movementPage, "CFrame", state.cframeEnabled, 2, function(v)
 	state.cframeEnabled = v
 	local _, _, hrp = getCharParts()
 	if hrp then
-		lastSafePos = hrp.Position
 		lastIntendedPos = hrp.Position
 	end
 end)
@@ -725,12 +751,11 @@ addToggle(movementPage, "Anti Snap Back", state.antiSnapBackEnabled, 5, function
 	state.antiSnapBackEnabled = v
 	local _, _, hrp = getCharParts()
 	if hrp then
-		lastSafePos = hrp.Position
 		lastIntendedPos = hrp.Position
 	end
 end)
 
--- Visual Tab (Categories: ESP & Fake Chat)
+-- Visual Tab
 local visualPage = pages["Visual"]
 addCategoryHeader(visualPage, "ESP", 1)
 addToggle(visualPage, "ESP", state.espEnabled, 2, function(v)
@@ -759,53 +784,49 @@ end)
 
 selectTab("Movement")
 
--- Draggable Floating Icon that Opens & Closes the GUI
-local toggleIcon = Instance.new("TextButton")
-toggleIcon.Name = "UniversalToggleIcon"
-toggleIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-toggleIcon.BackgroundColor3 = Color3.fromRGB(18, 28, 58)
-toggleIcon.Position = UDim2.new(0.08, 0, 0.5, 0)
-toggleIcon.Size = UDim2.fromOffset(60, 60)
-toggleIcon.Text = ""
-toggleIcon.AutoButtonColor = false
-toggleIcon.Parent = screenGui
-Instance.new("UICorner", toggleIcon).CornerRadius = UDim.new(1, 0)
-
-local iconStroke = Instance.new("UIStroke")
-iconStroke.Color = Color3.fromRGB(255, 230, 75)
-iconStroke.Thickness = 2.5
-iconStroke.Parent = toggleIcon
-attachIcon(toggleIcon, "U", 22)
-
 local function setGuiVisible(open)
 	state.menuOpen = open
 	if open then
+		openBtn.Visible = false
 		mainFrame.Visible = true
 		mainFrame.Size = UDim2.fromOffset(10, 10)
-		TweenService:Create(mainFrame, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		TweenService:Create(mainFrame, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
 			Size = UDim2.fromOffset(348, 425)
 		}):Play()
 	else
-		local t = TweenService:Create(mainFrame, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		local t = TweenService:Create(mainFrame, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 			Size = UDim2.fromOffset(10, 10)
 		})
 		t:Play()
 		t.Completed:Connect(function()
 			if not state.menuOpen then
 				mainFrame.Visible = false
+				openBtn.Visible = true
 			end
 		end)
 	end
 end
 
-makeDraggable(toggleIcon, toggleIcon, function()
-	setGuiVisible(not state.menuOpen)
-end)
-
 makeDraggable(mainFrame, header)
+makeDraggable(openBtn, openBtn, function()
+	setGuiVisible(true)
+end)
 
 closeBtn.MouseButton1Click:Connect(function()
 	setGuiVisible(false)
+end)
+
+-- Run Loading Screen then Open Hub
+task.spawn(function()
+	local tween = TweenService:Create(barFill, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = UDim2.fromScale(1, 1)
+	})
+	tween:Play()
+	tween.Completed:Wait()
+	loadSub.Text = "Ready!"
+	task.wait(0.2)
+	loadingFrame:Destroy()
+	setGuiVisible(true)
 end)
 
 -- Runtime Loop: CFrame, Anti Snap Back & ESP
@@ -834,10 +855,8 @@ table.insert(connections, RunService.RenderStepped:Connect(function(dt)
 			local nextPos = hrp.Position + delta
 			hrp.CFrame = CFrame.new(nextPos) * hrp.CFrame.Rotation
 			lastIntendedPos = nextPos
-			lastSafePos = nextPos
 		else
 			lastIntendedPos = hrp.Position
-			lastSafePos = hrp.Position
 		end
 	end
 
@@ -861,7 +880,6 @@ table.insert(connections, localPlayer.CharacterAdded:Connect(function()
 	task.wait(0.25)
 	local _, _, hrp = getCharParts()
 	if hrp then
-		lastSafePos = hrp.Position
 		lastIntendedPos = hrp.Position
 	end
 end))
